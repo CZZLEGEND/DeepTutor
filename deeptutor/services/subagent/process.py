@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import sys
 from typing import Any
 
 from deeptutor.utils.process import no_window_kwargs
@@ -148,14 +149,21 @@ _USER_BIN_DIRS: tuple[str, ...] = (
     ".cargo/bin",
 )
 
+# macOS apps that bundle a CLI without putting it on PATH: the Codex CLI ships
+# inside ChatGPT.app (#4341). Tried only after PATH and the user-local bins, so
+# a standalone `codex` the user installed still wins.
+_MACOS_APP_BIN_DIRS: tuple[str, ...] = (
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin",
+    "~/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin",
+)
+
 
 def _user_bin_search_path() -> str | None:
     """PATH-style string of the well-known user-local bin dirs that exist."""
-    dirs = [
-        expanded
-        for rel in _USER_BIN_DIRS
-        if os.path.isdir(expanded := os.path.expanduser(os.path.join("~", rel)))
-    ]
+    candidates = [os.path.expanduser(os.path.join("~", rel)) for rel in _USER_BIN_DIRS]
+    if sys.platform == "darwin":
+        candidates.extend(os.path.expanduser(path) for path in _MACOS_APP_BIN_DIRS)
+    dirs = [path for path in candidates if os.path.isdir(path)]
     return os.pathsep.join(dirs) or None
 
 

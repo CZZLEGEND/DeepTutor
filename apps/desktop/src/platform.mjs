@@ -9,9 +9,13 @@ export const WINDOWS = process.platform === 'win32';
 export const LINUX = process.platform === 'linux';
 
 /** Keep bundled runtimes first, then discover host CLIs when launched from Finder. */
-export function runtimePath(nodePath, pythonPath) {
-  const hostPaths = process.platform === 'darwin'
-    ? ['/opt/homebrew/bin', '/usr/local/bin', path.join(homedir(), '.local', 'bin')]
+export function runtimePath(nodePath, pythonPath, platform = process.platform) {
+  const hostPaths = platform === 'darwin'
+    ? [
+      '/opt/homebrew/bin', '/usr/local/bin', path.join(homedir(), '.local', 'bin'),
+      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin',
+      path.join(homedir(), 'Applications', 'ChatGPT.app', 'Contents', 'Resources', 'codex-cli', 'bin'),
+    ]
     : [];
   return [...new Set([
     path.dirname(nodePath), path.dirname(pythonPath),

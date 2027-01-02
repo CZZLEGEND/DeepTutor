@@ -51,6 +51,8 @@ test('Finder launch discovers host CLI paths after the bundled runtimes', () => 
     assert.ok(paths.includes('/usr/local/bin'));
     assert.ok(paths.some(p => p.endsWith('/.local/bin')));
   }
+  const macPaths = runtimePath('/bundle/node/node', '/bundle/python/python', 'darwin').split(delimiter);
+  assert.ok(macPaths.includes('/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin'));
 });
 
 test('the shell URL matches the frame URL Chromium reports for a lowercase drive', () => {
