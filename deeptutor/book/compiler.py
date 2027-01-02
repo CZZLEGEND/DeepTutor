@@ -43,6 +43,35 @@ from .streaming import STAGE_BLOCK, STAGE_COMPILATION, STAGE_PAGE_PLAN, BookStre
 logger = logging.getLogger(__name__)
 
 
+def reset_generated_blocks(page: Page, *, ready_only: bool = False) -> None:
+    """Reset machine-generated blocks for regeneration, keeping user content.
+
+    Notes and hand-edited prose survive a forced or source-changed retry. With
+    ``ready_only`` only blocks that would otherwise be reused are reset.
+    """
+    for block in page.blocks:
+        if ready_only and block.status != BlockStatus.READY:
+            continue
+        if block.type == BlockType.USER_NOTE:
+            continue
+        if (block.metadata or {}).get("edited_by_user"):
+            continue
+        preserved_metadata = {
+            key: value
+            for key, value in (block.metadata or {}).items()
+            if key in {"transition_in", "deep_dive_page_id", "origin", "quiz_was_ready"}
+        }
+        if block.type == BlockType.QUIZ and block.status == BlockStatus.READY:
+            # Keep the quiz ID on resume even if force compilation is interrupted.
+            preserved_metadata["quiz_was_ready"] = True
+        block.status = BlockStatus.PENDING
+        block.payload = {}
+        block.error = ""
+        block.source_anchors = []
+        block.metadata = preserved_metadata
+        block.updated_at = time.time()
+
+
 # Failure kinds (from ``blocks.base._classify_failure``) that say something is
 # wrong with the *provider account* rather than with this particular block —
 # a bad API key, an exhausted quota, an outage. One is worth retrying; a page
@@ -166,6 +195,7 @@ class BookCompiler:
                 source_fingerprints = fingerprint_kbs(knowledge_bases)
             except Exception as exc:  # noqa: BLE001 - drift gate falls back to timestamps
                 logger.debug(f"source fingerprint snapshot skipped: {exc}")
+        previous_fingerprints = dict(page.compiled_fingerprints or {})
 
         await stream.book_event(
             "page_compile_started",
@@ -202,6 +232,11 @@ class BookCompiler:
             depth=depth,
             exploration=exploration,
         )
+
+        if knowledge_bases and previous_fingerprints != source_fingerprints:
+            # Do not reuse ready blocks generated against a different source
+            # snapshot; regenerate them so the page has one consistent version.
+            reset_generated_blocks(page, ready_only=True)
 
         page.status = PageStatus.GENERATING
         page.updated_at = time.time()
@@ -258,12 +293,13 @@ class BookCompiler:
         page.updated_at = now
         if page.status == PageStatus.READY:
             page.compiled_at = now
-            page.compiled_fingerprints = source_fingerprints
         else:
             # A failed or partial compile is not a usable recompile: drop the
-            # completion record so confirming drift cannot accept it.
+            # completion timestamp so confirming drift cannot accept it. The
+            # source snapshot stays so a resumed attempt can tell whether its
+            # reused ready blocks are from this version.
             page.compiled_at = 0.0
-            page.compiled_fingerprints = {}
+        page.compiled_fingerprints = source_fingerprints
         self.storage.save_page(page)
         self.storage.append_log(
             book_id,

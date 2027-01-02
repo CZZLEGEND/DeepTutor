@@ -56,7 +56,12 @@ from .agents.page_planner import deduplicate_planned_quizzes
 from .agents.source_explorer import SourceExplorer
 from .agents.spine_synthesizer import SpineSynthesizer
 from .blocks.base import ANIMATION_REPAIR_TIMEOUT, block_failure_kind, generation_error_category
-from .compiler import BookCompiler, CompilerOptions, systemic_failure_reason
+from .compiler import (
+    BookCompiler,
+    CompilerOptions,
+    reset_generated_blocks,
+    systemic_failure_reason,
+)
 from .errors import BookPausedError
 from .event_hub import close_book_bus, get_book_bus
 from .inputs import IdeationContext, build_book_inputs
@@ -486,25 +491,7 @@ class BookEngine:
         lose their correction — the two actions have nothing to do with each
         other from their point of view.
         """
-        for block in page.blocks:
-            if block.type == BlockType.USER_NOTE:
-                continue
-            if (block.metadata or {}).get("edited_by_user"):
-                continue
-            preserved_metadata = {
-                key: value
-                for key, value in (block.metadata or {}).items()
-                if key in {"transition_in", "deep_dive_page_id", "origin", "quiz_was_ready"}
-            }
-            if block.type == BlockType.QUIZ and block.status == BlockStatus.READY:
-                # Keep the quiz ID on resume even if force compilation is interrupted.
-                preserved_metadata["quiz_was_ready"] = True
-            block.status = BlockStatus.PENDING
-            block.payload = {}
-            block.error = ""
-            block.source_anchors = []
-            block.metadata = preserved_metadata
-            block.updated_at = time.time()
+        reset_generated_blocks(page)
         page.status = PageStatus.PENDING
         page.error = ""
         page.compiled_at = 0.0
