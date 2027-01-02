@@ -233,7 +233,11 @@ class BookCompiler:
             exploration=exploration,
         )
 
-        if knowledge_bases and previous_fingerprints != source_fingerprints:
+        if (
+            knowledge_bases
+            and previous_fingerprints
+            and previous_fingerprints != source_fingerprints
+        ):
             # Do not reuse ready blocks generated against a different source
             # snapshot; regenerate them so the page has one consistent version.
             reset_generated_blocks(page, ready_only=True)
